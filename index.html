@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Пенальти</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;600;700&display=swap');
+
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --accent: #f5c518;
+    --green: #1db954;
+    --red: #e84040;
+    --text: #f0f4ff;
+    --muted: #6b7280;
+    --border: rgba(255,255,255,0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Barlow', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+    background-image: radial-gradient(ellipse at 50% 0%, rgba(245,197,24,0.06) 0%, transparent 60%);
+  }
+
+  /* USER BAR */
+  #user-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: rgba(255,255,255,0.03);
+    border-bottom: 1px solid var(--border);
+  }
+  #avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #e67e22);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 14px; color: #000; flex-shrink: 0;
+  }
+  #user-name { font-size: 13px; font-weight: 600; flex: 1; color: var(--text); }
+  #user-id { font-size: 10px; color: var(--muted); }
+
+  /* MAIN WRAP */
+  #game-wrap {
+    width: 100%;
+    max-width: 480px;
+    padding: 12px 14px 20px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* SCOREBOARD */
+  #scoreboard {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
+  .score-side { text-align: center; }
+  .score-label {
+    font-size: 9px; letter-spacing: 2px;
+    text-transform: uppercase; color: var(--muted);
+    margin-bottom: 1px;
+  }
+  .score-num {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 44px; line-height: 1;
+    background: linear-gradient(180deg, #fff 0%, rgba(255,255,255,0.5) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  #score-divider {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 24px; color: var(--border);
+  }
+
+  /* KICK DOTS */
+  #kicks-row {
+    display: flex; gap: 6px; min-height: 28px;
+    align-items: center;
+  }
+  .kdot {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px;
+    background: rgba(255,255,255,0.04);
+    animation: popIn 0.25s cubic-bezier(.175,.885,.32,1.275);
+  }
+  @keyframes popIn {
+    from { transform: scale(0); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+  .kdot.goal { background: rgba(29,185,84,0.2); border-color: var(--green); }
+  .kdot.miss { background: rgba(232,64,64,0.2); border-color: var(--red); }
+
+  /* MESSAGE */
+  #message {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px; letter-spacing: 2px;
+    text-align: center; min-height: 26px;
+    color: var(--text);
+    transition: opacity 0.2s;
+  }
+
+  /* CANVAS FIELD */
+  #field-canvas {
+    width: 100%;
+    border-radius: 14px;
+    display: block;
+    touch-action: none;
+    cursor: pointer;
+  }
+
+  /* HINT */
+  #hint {
+    font-size: 11px; color: var(--muted);
+    text-align: center; min-height: 16px;
+    letter-spacing: 0.3px;
+  }
+
+  /* BUTTON */
+  #restart-btn {
+    display: none;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 16px; letter-spacing: 2px;
+    padding: 14px 40px;
+    border-radius: 50px;
+    background: linear-gradient(135deg, var(--accent), #e67e22);
+    color: #000; border: none; cursor: pointer;
+    width: 100%; max-width: 280px;
+    box-shadow: 0 4px 20px rgba(245,197,24,0.3);
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  #restart-btn:active { transform: scale(0.97); box-shadow: 0 2px 10px rgba(245,197,24,0.2); }
+
+  /* FLASH OVERLAY */
+  #flash {
+    position: fixed; inset: 0; pointer-events: none;
+    opacity: 0; transition: opacity 0.15s;
+    z-index: 100;
+  }
+  #flash.goal-flash { background: rgba(29,185,84,0.25); opacity: 1; }
+  #flash.miss-flash { background: rgba(232,64,64,0.25); opacity: 1; }
+
+  /* SDK panel small */
+  #sdk-panel {
+    width: 100%;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 10px; color: var(--muted);
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 3px 16px;
+  }
+  .sdk-row { display: flex; justify-content: space-between; }
+  .sdk-val { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div id="flash"></div>
+
+<!-- USER BAR -->
+<div id="user-bar">
+  <div id="avatar">?</div>
+  <div>
+    <div id="user-name">Загрузка...</div>
+    <div id="user-id">id: —</div>
+  </div>
+</div>
+
+<div id="game-wrap">
+  <div id="scoreboard">
+    <div class="score-side">
+      <div class="score-label">Голы</div>
+      <div class="score-num" id="goals">0</div>
+    </div>
+    <div id="score-divider">:</div>
+    <div class="score-side">
+      <div class="score-label">Сейвы</div>
+      <div class="score-num" id="saves">0</div>
+    </div>
+  </div>
+
+  <div id="kicks-row"></div>
+  <div id="message">БЕЙ В УГОЛ! ⚽</div>
+
+  <canvas id="field-canvas"></canvas>
+
+  <div id="hint">Нажми на ворота — выбери угол удара</div>
+  <button id="restart-btn" onclick="restartGame()">ИГРАТЬ СНОВА</button>
+
+  <div id="sdk-panel">
+    <div class="sdk-row"><span>SDK</span><span class="sdk-val" id="sdk-version">—</span></div>
+    <div class="sdk-row"><span>Платформа</span><span class="sdk-val" id="sdk-platform">—</span></div>
+    <div class="sdk-row"><span>Haptic</span><span class="sdk-val" id="sdk-haptic">—</span></div>
+    <div class="sdk-row"><span>CloudStorage</span><span class="sdk-val" id="sdk-storage">—</span></div>
+  </div>
+</div>
+
+<script>
+// ─── TELEGRAM SDK ─────────────────────────────────────────────
+const tg = window.Telegram?.WebApp || { 
+  expand(){}, ready(){}, themeParams:{}, initDataUnsafe:{},
+  HapticFeedback:null, CloudStorage:null, BackButton:{onClick(){}},
+  MainButton:{setText(){},show(){},hide(){},onClick(){}},
+  version:'—', platform:'browser', colorScheme:'dark'
+};
+
+tg.expand(); tg.ready();
+
+const user = tg.initDataUnsafe?.user;
+if (user) {
+  const initials = ((user.first_name?.[0]||'')+(user.last_name?.[0]||'')).toUpperCase() || user.username?.[0]?.toUpperCase() || '?';
+  document.getElementById('avatar').textContent = initials;
+  document.getElementById('user-name').textContent = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Игрок';
+  document.getElementById('user-id').textContent = 'id: ' + user.id;
+} else {
+  document.getElementById('avatar').textContent = '⚽';
+  document.getElementById('user-name').textContent = 'Демо (вне Telegram)';
+  document.getElementById('user-id').textContent = 'id: demo';
+}
+
+document.getElementById('sdk-version').textContent = tg.version || '—';
+document.getElementById('sdk-platform').textContent = tg.platform || 'browser';
+document.getElementById('sdk-haptic').textContent = tg.HapticFeedback ? '✅' : '❌';
+document.getElementById('sdk-storage').textContent = tg.CloudStorage ? '✅' : '❌';
+
+if (tg.CloudStorage) {
+  tg.CloudStorage.getItem('penalty_best', (err, val) => {
+    if (!err && val) document.getElementById('hint').textContent = 'Рекорд: ' + val + '/5 ⭐ — Нажми на ворота!';
+  });
+}
+tg.BackButton.onClick(() => tg.close());
+
+// ─── HAPTIC ───────────────────────────────────────────────────
+function hapticGoal() { tg.HapticFeedback?.notificationOccurred('success'); }
+function hapticSave() { tg.HapticFeedback?.notificationOccurred('error'); }
+function hapticTap()  { tg.HapticFeedback?.impactOccurred('medium'); }
+
+// ─── CANVAS SETUP ─────────────────────────────────────────────
+const canvas = document.getElementById('field-canvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  const w = Math.min(canvas.parentElement.clientWidth, 480);
+  canvas.width = w;
+  canvas.height = Math.round(w * 0.65);
+  draw();
+}
+window.addEventListener('resize', resize);
+
+// ─── GEOMETRY ─────────────────────────────────────────────────
+function geo() {
+  const W = canvas.width, H = canvas.height;
+  // Perspective goal post in upper center
+  const gW = W * 0.72, gH = H * 0.46;
+  const gX = (W - gW) / 2, gY = H * 0.06;
+  return { W, H, gW, gH, gX, gY };
+}
+
+// ─── DRAWING ──────────────────────────────────────────────────
+function drawGrass(W, H) {
+  // Sky/atmosphere gradient at top
+  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.18);
+  sky.addColorStop(0, '#0a1628');
+  sky.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H * 0.18);
+
+  // Main grass
+  const grass = ctx.createLinearGradient(0, H * 0.1, 0, H);
+  grass.addColorStop(0, '#0d5c1a');
+  grass.addColorStop(0.4, '#12752a');
+  grass.addColorStop(1, '#0a4a15');
+  ctx.fillStyle = grass;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, W, H, 14);
+  ctx.fill();
+
+  // Striped grass pattern
+  for (let i = 0; i < 8; i++) {
+    const y0 = H * 0.18 + (H * 0.82 / 8) * i;
+    const y1 = y0 + H * 0.82 / 8;
+    if (i % 2 === 0) {
+      const stripe = ctx.createLinearGradient(0, y0, 0, y1);
+      stripe.addColorStop(0, 'rgba(255,255,255,0.035)');
+      stripe.addColorStop(1, 'rgba(255,255,255,0.015)');
+      ctx.fillStyle = stripe;
+      ctx.fillRect(0, y0, W, y1 - y0);
+    }
+  }
+
+  // Penalty spot line
+  const { gX, gW, gY, gH } = geo();
+  const cy = gY + gH + H * 0.18;
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  ctx.moveTo(W / 2, cy);
+  ctx.lineTo(W / 2, H - 10);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Penalty spot dot
+  ctx.beginPath();
+  ctx.arc(W / 2, H - 22, 3, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fill();
+
+  // Penalty arc
+  ctx.beginPath();
+  ctx.arc(W / 2, H - 22, H * 0.22, Math.PI, 0, false);
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function drawGoal(g) {
+  const { gX, gY, gW, gH, W, H } = g;
+
+  // --- Shadow under goal ---
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)';
+  ctx.shadowBlur = 30;
+  ctx.shadowOffsetY = 10;
+  ctx.fillStyle = 'transparent';
+  ctx.fillRect(gX, gY, gW, gH);
+  ctx.restore();
+
+  // --- NET background (dark) ---
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(gX, gY, gW, gH);
+  ctx.clip();
+  const netBg = ctx.createLinearGradient(gX, gY, gX, gY + gH);
+  netBg.addColorStop(0, 'rgba(0,0,0,0.7)');
+  netBg.addColorStop(1, 'rgba(0,0,0,0.4)');
+  ctx.fillStyle = netBg;
+  ctx.fillRect(gX, gY, gW, gH);
+
+  // Net mesh lines horizontal
+  const meshH = 14, meshV = 14;
+  ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+  ctx.lineWidth = 0.7;
+  for (let y = gY; y <= gY + gH; y += meshH) {
+    ctx.beginPath(); ctx.moveTo(gX, y); ctx.lineTo(gX + gW, y); ctx.stroke();
+  }
+  for (let x = gX; x <= gX + gW; x += meshV) {
+    ctx.beginPath(); ctx.moveTo(x, gY); ctx.lineTo(x, gY + gH); ctx.stroke();
+  }
+  // Diagonal net for realism
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  for (let d = -gH; d < gW; d += meshV * 2) {
+    ctx.beginPath(); ctx.moveTo(gX + d, gY); ctx.lineTo(gX + d + gH, gY + gH); ctx.stroke();
+  }
+  ctx.restore();
+
+  // --- PERSPECTIVE DEPTH: back top bar shadow ---
+  const depthGrad = ctx.createLinearGradient(gX, gY, gX, gY + gH * 0.15);
+  depthGrad.addColorStop(0, 'rgba(0,0,0,0.5)');
+  depthGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = depthGrad;
+  ctx.fillRect(gX, gY, gW, gH * 0.15);
+
+  // --- POST shiny metallic ---
+  const postW = 7;
+
+  function drawPost(x1, y1, x2, y2, isVertical) {
+    ctx.save();
+    const pg = isVertical
+      ? ctx.createLinearGradient(x1, 0, x1 + postW, 0)
+      : ctx.createLinearGradient(0, y1, 0, y1 + postW);
+    pg.addColorStop(0, '#666');
+    pg.addColorStop(0.3, '#fff');
+    pg.addColorStop(0.6, '#ddd');
+    pg.addColorStop(1, '#888');
+    ctx.strokeStyle = pg;
+    ctx.lineWidth = postW;
+    ctx.lineCap = 'square';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetX = 2;
+    ctx.shadowOffsetY = 2;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawPost(gX, gY, gX, gY + gH, true);               // left post
+  drawPost(gX + gW, gY, gX + gW, gY + gH, true);      // right post
+  drawPost(gX, gY, gX + gW, gY, false);               // crossbar
+
+  // Ground line (bottom of goal, no post)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(gX, gY + gH); ctx.lineTo(gX + gW, gY + gH);
+  ctx.stroke();
+  ctx.restore();
+
+  // Zone dividers (subtle)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 5]);
+  const z1 = gX + gW / 3, z2 = gX + (2 * gW) / 3;
+  ctx.beginPath(); ctx.moveTo(z1, gY + 2); ctx.lineTo(z1, gY + gH - 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(z2, gY + 2); ctx.lineTo(z2, gY + gH - 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(gX + 2, gY + gH / 2); ctx.lineTo(gX + gW - 2, gY + gH / 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawZoneArrows(g, active) {
+  if (!active) return;
+  const { gX, gY, gW, gH } = g;
+  const zones6 = [
+    { cx: gX + gW/6,     cy: gY + gH/4 },
+    { cx: gX + gW/2,     cy: gY + gH/4 },
+    { cx: gX + 5*gW/6,   cy: gY + gH/4 },
+    { cx: gX + gW/6,     cy: gY + 3*gH/4 },
+    { cx: gX + gW/2,     cy: gY + 3*gH/4 },
+    { cx: gX + 5*gW/6,   cy: gY + 3*gH/4 },
+  ];
+  const arrows = ['↖','↑','↗','↙','↓','↘'];
+  ctx.font = `bold ${Math.round(gW/14)}px Barlow`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  zones6.forEach((z, i) => {
+    ctx.fillText(arrows[i], z.cx, z.cy);
+  });
+}
+
+function drawKeeper(g, kx, ky, alpha) {
+  const { gX, gY, gW, gH, W, H } = g;
+  const size = gH * 0.7;
+  const px = gX + gW * kx - size / 2;
+  const py = gY + gH * ky - size / 2;
+
+  ctx.save();
+  ctx.globalAlpha = alpha ?? 1;
+
+  // Body
+  const bodyGrad = ctx.createLinearGradient(px, py, px + size, py + size);
+  bodyGrad.addColorStop(0, '#e67e22');
+  bodyGrad.addColorStop(1, '#d35400');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.ellipse(px + size/2, py + size*0.6, size*0.28, size*0.36, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // Head
+  ctx.fillStyle = '#f5cba7';
+  ctx.beginPath();
+  ctx.arc(px + size/2, py + size*0.24, size*0.2, 0, Math.PI*2);
+  ctx.fill();
+
+  // Gloves
+  ctx.fillStyle = '#f39c12';
+  ctx.beginPath();
+  ctx.ellipse(px + size*0.05, py + size*0.55, size*0.12, size*0.08, -0.4, 0, Math.PI*2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(px + size*0.95, py + size*0.55, size*0.12, size*0.08, 0.4, 0, Math.PI*2);
+  ctx.fill();
+
+  // Jersey number
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.font = `bold ${Math.round(size*0.22)}px Bebas Neue, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('1', px + size/2, py + size*0.6);
+
+  ctx.restore();
+}
+
+function drawBall(g, bx, by, scale) {
+  const { gX, gY, gW, gH } = g;
+  const r = gH * 0.12 * (scale ?? 1);
+  const px = gX + gW * bx;
+  const py = gY + gH * by;
+
+  ctx.save();
+  // Shadow
+  ctx.beginPath();
+  ctx.ellipse(px, py + r * 0.8, r * 0.8, r * 0.25, 0, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fill();
+
+  // Ball gradient (white leather)
+  const ballGrad = ctx.createRadialGradient(px - r*0.3, py - r*0.3, r*0.05, px, py, r);
+  ballGrad.addColorStop(0, '#ffffff');
+  ballGrad.addColorStop(0.5, '#e8e8e8');
+  ballGrad.addColorStop(1, '#aaaaaa');
+  ctx.beginPath();
+  ctx.arc(px, py, r, 0, Math.PI*2);
+  ctx.fillStyle = ballGrad;
+  ctx.fill();
+
+  // Black pentagons pattern
+  ctx.fillStyle = '#222';
+  const pts = [
+    [0, -0.55], [0.52, -0.17], [0.32, 0.45], [-0.32, 0.45], [-0.52, -0.17]
+  ];
+  function penta(ox, oy, sr) {
+    ctx.beginPath();
+    const n = 5, angle = (Math.PI * 2) / n;
+    for (let i = 0; i < n; i++) {
+      const a = angle * i - Math.PI/2;
+      const x = px + ox*r + Math.cos(a)*sr*r;
+      const y = py + oy*r + Math.sin(a)*sr*r;
+      i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  penta(0, 0, 0.28);
+  pts.forEach(([ox, oy]) => penta(ox, oy, 0.16));
+
+  // Shine
+  ctx.beginPath();
+  ctx.arc(px - r*0.3, py - r*0.3, r*0.22, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fill();
+  ctx.restore();
+}
+
+// ─── GAME STATE ───────────────────────────────────────────────
+let state = {
+  goals: 0, saves: 0, kick: 0, busy: false,
+  lastShot: null, sameCount: 0,
+  ballX: 0.5, ballY: 1.1, ballScale: 1,
+  keeperX: 0.5, keeperY: 0.75,
+  keeperAlpha: 1,
+  zoneActive: true,
+  animating: false,
+};
+const TOTAL = 5;
+
+const zoneMap = {
+  tl: { bx:0.1,  by:0.18, kx:0.12, ky:0.15 },
+  tc: { bx:0.5,  by:0.15, kx:0.5,  ky:0.1  },
+  tr: { bx:0.9,  by:0.18, kx:0.88, ky:0.15 },
+  bl: { bx:0.1,  by:0.75, kx:0.12, ky:0.65 },
+  bc: { bx:0.5,  by:0.78, kx:0.5,  ky:0.75 },
+  br: { bx:0.9,  by:0.75, kx:0.88, ky:0.65 },
+};
+const zones = Object.keys(zoneMap);
+
+function draw() {
+  const g = geo();
+  ctx.clearRect(0, 0, g.W, g.H);
+  drawGrass(g.W, g.H);
+  drawGoal(g);
+  drawZoneArrows(g, state.zoneActive && !state.busy);
+
+  // Keeper
+  drawKeeper(g, state.keeperX, state.keeperY, state.keeperAlpha);
+
+  // Ball (only if not at rest below canvas)
+  if (state.ballY < 1.2) {
+    drawBall(g, state.ballX, state.ballY, state.ballScale);
+  }
+}
+
+// ─── ANIMATION ────────────────────────────────────────────────
+function lerp(a, b, t) { return a + (b - a) * t; }
+function easeOut(t) { return 1 - (1-t)*(1-t)*(1-t); }
+function easeIn(t) { return t * t * t; }
+
+function animateBall(targetX, targetY, targetScale, duration, easeFn, cb) {
+  const startX = state.ballX, startY = state.ballY, startS = state.ballScale;
+  const t0 = performance.now();
+  function frame(now) {
+    let p = Math.min((now - t0) / duration, 1);
+    p = easeFn(p);
+    state.ballX = lerp(startX, targetX, p);
+    state.ballY = lerp(startY, targetY, p);
+    state.ballScale = lerp(startS, targetScale, p);
+    draw();
+    if (p < 1) requestAnimationFrame(frame);
+    else cb && cb();
+  }
+  requestAnimationFrame(frame);
+}
+
+function animateKeeper(tx, ty, duration, cb) {
+  const sx = state.keeperX, sy = state.keeperY;
+  const t0 = performance.now();
+  function frame(now) {
+    let p = Math.min((now - t0) / duration, 1);
+    p = easeOut(p);
+    state.keeperX = lerp(sx, tx, p);
+    state.keeperY = lerp(sy, ty, p);
+    draw();
+    if (p < 1) requestAnimationFrame(frame);
+    else cb && cb();
+  }
+  requestAnimationFrame(frame);
+}
+
+// ─── CLICK ON CANVAS ─────────────────────────────────────────
+function getZoneFromClick(cx, cy) {
+  const g = geo();
+  if (cx < g.gX || cx > g.gX + g.gW || cy < g.gY || cy > g.gY + g.gH) return null;
+  const relX = (cx - g.gX) / g.gW;
+  const relY = (cy - g.gY) / g.gH;
+  const col = relX < 1/3 ? 'l' : relX < 2/3 ? 'c' : 'r';
+  const row = relY < 0.5 ? 't' : 'b';
+  return row + col;
+}
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const cx = (e.clientX - rect.left) * scaleX;
+  const cy = (e.clientY - rect.top) * scaleY;
+  const zone = getZoneFromClick(cx, cy);
+  if (zone) shoot(zone);
+});
+canvas.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const cx = (t.clientX - rect.left) * scaleX;
+  const cy = (t.clientY - rect.top) * scaleY;
+  const zone = getZoneFromClick(cx, cy);
+  if (zone) shoot(zone);
+}, { passive: false });
+
+// ─── GAME ─────────────────────────────────────────────────────
+function gkPick(shot) {
+  if (state.lastShot === shot && state.sameCount >= 2 && Math.random() < 0.5) return shot;
+  return zones[Math.floor(Math.random() * zones.length)];
+}
+
+function addDot(type) {
+  const d = document.createElement('div');
+  d.className = 'kdot ' + type;
+  d.textContent = type === 'goal' ? '⚽' : '🧤';
+  document.getElementById('kicks-row').appendChild(d);
+}
+
+function flashScreen(type) {
+  const f = document.getElementById('flash');
+  f.className = type + '-flash';
+  setTimeout(() => { f.style.transition = 'opacity 0.4s'; f.style.opacity = '0'; }, 150);
+  setTimeout(() => { f.className = ''; f.style.transition = ''; f.style.opacity = ''; }, 600);
+}
+
+function resetBall() {
+  state.ballX = 0.5;
+  state.ballY = 1.15;
+  state.ballScale = 1;
+  state.keeperX = 0.5;
+  state.keeperY = 0.75;
+  draw();
+}
+
+function shoot(zone) {
+  if (state.busy || state.kick >= TOTAL) return;
+  state.busy = true;
+  state.zoneActive = false;
+  hapticTap();
+  document.getElementById('hint').textContent = '';
+
+  if (zone === state.lastShot) state.sameCount++;
+  else { state.sameCount = 1; state.lastShot = zone; }
+
+  const gk = gkPick(zone);
+  const isGoal = zone !== gk;
+  const zt = zoneMap[zone];
+  const kt = zoneMap[gk];
+
+  // Keeper dives immediately
+  animateKeeper(kt.kx, kt.ky, 320, null);
+
+  // Ball arcs to target
+  setTimeout(() => {
+    animateBall(zt.bx, zt.by, 0.45, 480, easeOut, () => {
+      // Result
+      if (isGoal) {
+        state.goals++;
+        document.getElementById('goals').textContent = state.goals;
+        document.getElementById('message').textContent = '⚽  ГОЛ!';
+        flashScreen('goal');
+        hapticGoal();
+      } else {
+        state.saves++;
+        document.getElementById('saves').textContent = state.saves;
+        document.getElementById('message').textContent = '🧤  СЕЙВ!';
+        flashScreen('miss');
+        hapticSave();
+      }
+      addDot(isGoal ? 'goal' : 'miss');
+      state.kick++;
+
+      if (state.sameCount >= 2) {
+        document.getElementById('hint').textContent = '⚠️ Вратарь тебя читает — смени угол!';
+      }
+
+      setTimeout(() => {
+        resetBall();
+        if (state.kick >= TOTAL) {
+          endGame();
+        } else {
+          document.getElementById('message').textContent = 'БЕЙ! (' + (state.kick + 1) + '/' + TOTAL + ')';
+          document.getElementById('hint').textContent = 'Нажми на ворота — выбери угол удара';
+          state.zoneActive = true;
+          state.busy = false;
+          draw();
+        }
+      }, 900);
+    });
+  }, 60);
+}
+
+function endGame() {
+  const pct = state.goals / TOTAL;
+  let msg = pct===1 ? '🏆 ИДЕАЛЬНО!' : pct>=0.8 ? '🔥 ОГОНЬ!' : pct>=0.6 ? '👍 НЕПЛОХО!' : '😅 ТРЕНИРУЙСЯ!';
+  document.getElementById('message').textContent = msg + ' ' + state.goals + '/' + TOTAL;
+
+  if (tg.CloudStorage) {
+    tg.CloudStorage.getItem('penalty_best', (err, prev) => {
+      const best = parseInt(prev || '0');
+      if (state.goals > best) {
+        tg.CloudStorage.setItem('penalty_best', String(state.goals));
+        document.getElementById('hint').textContent = '🌟 Новый рекорд! ' + state.goals + '/5';
+      } else {
+        document.getElementById('hint').textContent = 'Рекорд: ' + best + '/5';
+      }
+    });
+  }
+
+  tg.MainButton.setText('Поделиться результатом');
+  tg.MainButton.show();
+  tg.MainButton.onClick(() => {
+    tg.switchInlineQuery('Я забил ' + state.goals + '/5 пенальти! Попробуй побить! 🥅⚽');
+  });
+
+  document.getElementById('restart-btn').style.display = 'block';
+  state.busy = false;
+}
+
+function restartGame() {
+  state.goals = 0; state.saves = 0; state.kick = 0;
+  state.busy = false; state.lastShot = null; state.sameCount = 0;
+  state.zoneActive = true;
+  document.getElementById('goals').textContent = '0';
+  document.getElementById('saves').textContent = '0';
+  document.getElementById('message').textContent = 'БЕЙ В УГОЛ! ⚽';
+  document.getElementById('hint').textContent = 'Нажми на ворота — выбери угол удара';
+  document.getElementById('kicks-row').innerHTML = '';
+  document.getElementById('restart-btn').style.display = 'none';
+  tg.MainButton.hide();
+  resetBall();
+}
+
+// ─── INIT ─────────────────────────────────────────────────────
+resize();
+</script>
+</body>
+</html>
