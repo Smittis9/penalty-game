@@ -760,7 +760,10 @@ function endGame() {
   tg.MainButton.setText('Поделиться результатом');
   tg.MainButton.show();
   tg.MainButton.onClick(() => {
-    tg.switchInlineQuery('Я забил ' + state.goals + '/5 пенальти! Попробуй побить! 🥅⚽');
+    const emoji = state.goals === 5 ? '🏆' : state.goals >= 3 ? '🔥' : '⚽';
+    const text = emoji + ' Я забил ' + state.goals + ' из 5 пенальти! Сможешь лучше? Играй: t.me/mmy_penalty_bot/penalty';
+    const encoded = encodeURIComponent(text);
+    tg.openTelegramLink('https://t.me/share/url?url=t.me/mmy_penalty_bot/penalty&text=' + encoded);
   });
 
   document.getElementById('restart-btn').style.display = 'block';
